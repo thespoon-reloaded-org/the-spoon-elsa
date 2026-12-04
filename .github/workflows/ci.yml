@@ -1,0 +1,159 @@
+name: CI
+
+# Sur chaque PR : vérifications (typecheck, lint, build, tests), puis une
+# préview de la PR sur Cloud Run, sans trafic, à l'adresse
+# https://pr-<N>---<service>…run.app.
+#
+# Tout dans un seul job (voir AGENTS.md, « CI/CD ») : le build de la
+# vérification sert aussi à l'image de préview (Dockerfile.prebuilt), qu'on
+# construit et pousse en arrière-plan pendant les tests. La préview n'est
+# déployée que si les tests passent.
+#
+# La préview partage la base de production : elle ne lance JAMAIS de
+# migration. Une PR qui change le schéma aura une préview cassée tant que
+# la migration n'est pas passée en production.
+on:
+  pull_request:
+
+# Un nouveau push sur la PR annule le run précédent de la même PR.
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  id-token: write # identité GitHub → GCP (fédération), aucune clé stockée
+  pull-requests: write # commentaire avec l'adresse de la préview
+
+jobs:
+  verifications:
+    runs-on: ubuntu-latest
+    services:
+      # Base jetable, propre à ce run, pour les tests d'intégration.
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: thespoon_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: "postgresql://ci:ci@localhost:5432/thespoon_ci"
+      BETTER_AUTH_SECRET: "ci-placeholder-secret-not-used-for-anything-real"
+      BETTER_AUTH_URL: "http://localhost:3100"
+      # Pas de préview pour une PR venue d'un fork (pas d'identité GCP) ni
+      # pour un dépôt qui n'est relié à aucun environnement.
+      PREVIEW: ${{ github.event.pull_request.head.repo.full_name == github.repository && vars.GCP_PROJET != '' }}
+      SERVICE: spoon-${{ vars.ENVIRONNEMENT }}
+      REGISTRE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJET }}/spoon
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - run: pnpm run lint
+      - run: pnpm run build
+
+      # ---------- image de préview, en arrière-plan ----------
+
+      - name: Étiquettes de la révision
+        if: env.PREVIEW == 'true'
+        id: etiquettes
+        run: |
+          arbre=$(git rev-parse 'HEAD^{tree}')
+          echo "arbre=$arbre" >> "$GITHUB_OUTPUT"
+          echo "prisma=$(git rev-parse HEAD:prisma)" >> "$GITHUB_OUTPUT"
+          echo "image=$REGISTRE/$SERVICE:arbre-$arbre" >> "$GITHUB_OUTPUT"
+
+      - if: env.PREVIEW == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_FOURNISSEUR }}
+          service_account: ${{ vars.GCP_SA_DEPLOIEMENT }}
+
+      # gcloud est déjà installé sur les machines GitHub.
+      - name: Image construite et poussée en arrière-plan
+        if: env.PREVIEW == 'true'
+        env:
+          IMAGE: ${{ steps.etiquettes.outputs.image }}
+        run: |
+          gcloud auth configure-docker "${{ vars.GCP_REGION }}-docker.pkg.dev" --quiet
+          # Même contenu que la cible `runner` du Dockerfile, sans refaire le build.
+          mkdir image
+          cp -a .next/standalone/. image/
+          cp -a .next/static image/.next/static
+          cp -a public image/public
+          (
+            docker build -f Dockerfile.prebuilt -t "$IMAGE" image \
+              && docker push "$IMAGE"
+            echo $? > image.statut
+          ) > image.log 2>&1 &
+
+      # ---------- tests ----------
+
+      # Schéma de la base jetable du job (localhost), jamais celle de production.
+      - name: Schéma de la base de test
+        run: pnpm exec prisma migrate deploy
+      - run: pnpm test
+
+      # ---------- préview (seulement si tout ce qui précède est vert) ----------
+
+      - name: Attente de l'image
+        if: env.PREVIEW == 'true'
+        run: |
+          for _ in $(seq 1 120); do
+            [ -f image.statut ] && break
+            sleep 5
+          done
+          cat image.log
+          test "$(cat image.statut 2>/dev/null)" = 0
+
+      - name: Déploiement de la préview (sans trafic)
+        if: env.PREVIEW == 'true'
+        id: preview
+        env:
+          IMAGE: ${{ steps.etiquettes.outputs.image }}
+        run: |
+          url="${{ vars.URL_PROD }}"
+          url="https://pr-$PR---${url#https://}"
+          gcloud run deploy "$SERVICE" \
+            --region="${{ vars.GCP_REGION }}" \
+            --image="$IMAGE" \
+            --no-traffic --tag="pr-$PR" \
+            --service-account="${{ vars.GCP_SA_SERVICE }}" \
+            --network=spoon-vpc --subnet=spoon-run --vpc-egress=private-ranges-only \
+            --set-secrets="DATABASE_URL=${{ vars.ENVIRONNEMENT }}-database-url:latest,BETTER_AUTH_SECRET=${{ vars.ENVIRONNEMENT }}-auth-secret:latest" \
+            --set-env-vars="BETTER_AUTH_URL=${{ vars.URL_PROD }},AUTH_TRUSTED_ORIGINS=$url,PHOTOS_BUCKET=${{ vars.GCP_PROJET }}-photos-${{ vars.ENVIRONNEMENT }}" \
+            --min-instances=0 --max-instances=2 \
+            --cpu=1 --memory=512Mi --concurrency=40 \
+            --labels="environnement=${{ vars.ENVIRONNEMENT }},arbre=${{ steps.etiquettes.outputs.arbre }},prisma=${{ steps.etiquettes.outputs.prisma }}"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      # La page de repli de Cloud Run répond aussi 200 : on vérifie que c'est
+      # bien TheSpoon. Entre minuit et 7 h, la base est arrêtée (AGENTS.md).
+      - name: Vérification de la préview
+        if: env.PREVIEW == 'true'
+        run: |
+          curl -fsS --max-time 20 --retry 3 --retry-all-errors \
+            "${{ steps.preview.outputs.url }}/" | grep -q '<title>TheSpoon'
+          echo "Préview : ${{ steps.preview.outputs.url }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Adresse de la préview sur la PR
+        if: env.PREVIEW == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          corps="Préview de cette PR : ${{ steps.preview.outputs.url }} (commit ${{ github.event.pull_request.head.sha }})"
+          gh pr comment "$PR" --body "$corps" --edit-last --create-if-none \
+            || gh pr comment "$PR" --body "$corps"
