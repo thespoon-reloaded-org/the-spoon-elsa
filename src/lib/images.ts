@@ -95,10 +95,14 @@ export function photoRestaurant(restaurant: {
  * ça se lisait comme un bug d'affichage, pas comme un repli. Chaque catégorie
  * a donc son registre, et les plats d'une même catégorie se répartissent
  * dessus de façon stable.
+ *
+ * Uniquement des plats qui se mangent à la cuillère : un repli est une
+ * vitrine du concept, pas une photo du plat (voir `MarqueIllustration`). Les
+ * anciens visuels de risotto et de ramen ont été retirés pour cette raison.
  */
 const REPLIS_PLAT: Record<CategoriePlat, readonly string[]> = {
   ENTREE: ["/images/plat-veloute.jpg", "/images/plat-soupe.jpg"],
-  PLAT: ["/images/plat-mijote.jpg", "/images/plat-risotto.jpg", "/images/plat-ramen.jpg"],
+  PLAT: ["/images/plat-mijote.jpg", "/images/plat-soupe.jpg"],
   DESSERT: ["/images/plat-dessert.jpg"],
 };
 

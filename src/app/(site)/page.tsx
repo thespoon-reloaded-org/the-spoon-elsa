@@ -47,6 +47,11 @@ function pilleCuisine(actif: boolean): string {
  * qu'on vient chercher ici, des plats qui se mangent à la cuillère, en
  * alternant plats et cuisines.
  *
+ * Les plats cités doivent donc vraiment se manger à la cuillère : soupes,
+ * veloutés, bouillons, dahls, desserts en coupe. Un risotto, des ramens ou un
+ * tajine se mangent à la fourchette ou aux baguettes, et les faire défiler ici
+ * contredirait le concept que le bandeau affiche.
+ *
  * La cuisine italienne reçoit délibérément plusieurs entrées : c'est l'une
  * des mieux représentées parmi les restaurants partenaires, et un seul mot
  * italien par boucle la rendait presque invisible sur grand écran.
@@ -54,17 +59,17 @@ function pilleCuisine(actif: boolean): string {
 const MOTS_BANDEAU = [
   "VELOUTÉS",
   "ITALIEN",
-  "RAMENS",
+  "SOUPES",
   "LIBANAIS",
-  "MIJOTÉS",
+  "BISQUES",
   "JAPONAIS",
-  "RISOTTOS",
+  "SOUPES À L'OIGNON",
   "BISTROT",
   "MINESTRONE",
   "TRATTORIA",
-  "CURRYS",
+  "TOM YUM",
   "THAÏ",
-  "POT-AU-FEU",
+  "CRÈMES BRÛLÉES",
   "BOUCHON LYONNAIS",
   "DAHLS",
   "CORÉEN",
@@ -72,17 +77,17 @@ const MOTS_BANDEAU = [
   "SICILIEN",
   "CHORBAS",
   "VÉGÉ",
-  "BOUILLONS PHO",
+  "BOUILLONS",
   "VIETNAMIEN",
-  "BLANQUETTES",
+  "RIZ AU LAIT",
   "INDIEN",
   "RIBOLLITA",
   "TOSCAN",
   "GASPACHOS",
   "PORTUGAIS",
-  "TAJINES",
+  "HARIRAS",
   "GREC",
-  "POLENTAS",
+  "PANNA COTTAS",
   "PÉRUVIEN",
 ] as const;
 
@@ -109,7 +114,7 @@ const TEMOIGNAGES = [
   },
   {
     citation:
-      "La note en cuillères, c'est bête et c'est parfait : je sais tout de suite si le mijoté vaut le déplacement.",
+      "La note en cuillères, c'est bête et c'est parfait : je sais tout de suite si le velouté vaut le déplacement.",
     auteur: "Yanis M.",
     detail: "Lyon, 14 réservations",
   },
@@ -201,8 +206,8 @@ export default async function RecherchePage({
             </h1>
             <p className="mb-8 max-w-lg text-lg leading-relaxed text-[#ffe3e9]">
               TheSpoon ne référence que les restaurants dont le meilleur plat se mange à la cuillère
-              — veloutés, mijotés, risottos, ramens. Tu réserves en deux tapes, tu notes en
-              cuillères.
+              — veloutés, bouillons, dahls, crèmes brûlées. Tu réserves en deux tapes, tu notes
+              en cuillères.
             </p>
 
             <form

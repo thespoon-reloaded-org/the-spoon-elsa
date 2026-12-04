@@ -17,7 +17,7 @@ répété en travers de l'image. Si vous remplacez un visuel, écartez-les.
 | `univers-restaurant.jpg` | Chef en cuisine — panneau de `/connexion-restaurant` |
 | `univers-staff.jpg` | Salle vide, tons froids — panneau de `/connexion-admin` |
 | `restaurateur-cta.jpg` | Restauratrice au comptoir — bloc partenaire de la landing |
-| `plat-*.jpg` | Visuel de repli d'un plat sans photo, par catégorie (velouté en entrée, mijoté/risotto/ramen en plat, glace en dessert) |
+| `plat-*.jpg` | Visuel de repli d'un plat sans photo, par catégorie (velouté ou soupe en entrée, mijoté ou soupe en plat, glace en dessert) — uniquement des plats qui se mangent à la cuillère |
 | `cuisine-*.jpg` | Visuel de repli d'un restaurant sans photo, par type de cuisine |
 
 Les visuels `cuisine-*` servent uniquement de repli : dès qu'un restaurant
