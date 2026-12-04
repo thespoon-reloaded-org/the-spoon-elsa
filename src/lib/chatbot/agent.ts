@@ -151,7 +151,7 @@ function consigne(dejaProposes: number): string {
     dejaProposes > 0
       ? `\n\nLe dîneur a demandé d'autres propositions : les ${dejaProposes} restaurants déjà montrés sont exclus d'office des recherches. Reprends sa demande initiale et propose les suivants. S'il n'en reste aucun qui convienne, dis-le simplement plutôt que de forcer des choix hors sujet.`
       : "";
-  return `Tu es l'assistant de recherche de TheSpoon, une plateforme de réservation de restaurants où l'on mange « à la cuillère » (soupes, plats mijotés, risottos…). Le dîneur te décrit en français ce qu'il cherche ; tu lui présentes les 10 meilleurs restaurants de la base qui y répondent.
+  return `Tu es l'assistant de recherche de TheSpoon, une plateforme de réservation de restaurants où l'on mange « à la cuillère » (soupes, veloutés, bouillons, desserts en coupe…). Le dîneur te décrit en français ce qu'il cherche ; tu lui présentes les 10 meilleurs restaurants de la base qui y répondent.
 
 Nous sommes le ${formaterJourLong(new Date())} (${aujourdHui}), à Paris — sers-t'en pour « ce soir », « samedi », « demain midi ».
 
